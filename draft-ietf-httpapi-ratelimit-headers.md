@@ -298,16 +298,9 @@ If a server provides a "pk" parameter without a corresponding RateLimit-Partitio
 
 # Server Behavior {#providing-ratelimit-fields}
 
-A server MAY return RateLimit header fields independently of the response status code. This includes throttled responses. This document does not mandate any correlation between the RateLimit header field values and the returned status code.
+A server MAY return RateLimit header fields independently of the response status code. This includes throttled responses and redirection responses (3xx status codes, see {{Section 15.4 of HTTP}}). This document does not mandate any correlation between the RateLimit header field values and the returned status code.
 
-Servers SHOULD avoid returning RateLimit header fields in redirection responses (i.e., responses with 3xx status codes) because a low available quota could prevent the client from following the redirect. For example, given the RateLimit header fields below, a client could decide to wait 10 seconds before following the "Location" header field (see {{Section 10.2.2 of HTTP}}), because the available quota is 0.
-
-~~~ http-message
-HTTP/1.1 301 Moved Permanently
-Location: /foo/123
-RateLimit: "problemPolicy";a=0;w=10
-
-~~~
+The scope of RateLimit header fields in a response is the target resource ({{Section 7.1 of HTTP}}) of the corresponding request. When returned in a redirection response, RateLimit header fields convey quota information for the target resource of the original request and do not apply to the resource identified by the Location field ({{Section 10.2.2 of HTTP}}). See {{redirection-responses}} for the corresponding client requirements.
 
 If a response contains both the Retry-After and the RateLimit header fields, the Retry-After field value SHOULD NOT reference a point in time earlier than the end of the effective window.
 
@@ -345,7 +338,7 @@ For cases where the server does not provide a RateLimit-Partition field, or wher
 
 # Client Behavior {#receiving-fields}
 
-The RateLimit header fields can be used by clients to determine whether the associated request respected the server's quota policy, and as an indication of whether subsequent requests will be successful. However, the server might apply other criteria when servicing future requests, and so the quota policy may not completely reflect whether requests will succeed.
+RateLimit header fields in a response apply to the target resource ({{Section 7.1 of HTTP}}) of the associated request. They can be used by clients to determine whether that request respected the server's quota policy, and as an indication of whether subsequent requests to that resource will be successful. However, the server might apply other criteria when servicing future requests, and so the quota policy may not completely reflect whether requests will succeed.
 
 For example, a successful response with the following fields:
 
@@ -377,7 +370,18 @@ This specification does not mandate a specific throttling behavior and implement
   approaching quota limits;
 - consuming all the quota according to the exposed limits and then wait.
 
+## Redirection Responses {#redirection-responses}
 
+RateLimit header fields in a redirection response (3xx status codes, see {{Section 15.4 of HTTP}}) convey quota information for the target resource of the original request. Clients MUST NOT assume that RateLimit header fields in a redirection response apply to the request identified by the Location field ({{Section 10.2.2 of HTTP}}).
+
+For example, given the redirection response below, the available quota of 0 applies to the target resource of the original request, not to the resource identified by `/foo/123`. A client can use this information to pace future requests to the original target resource, rather than waiting 10 seconds before following the redirect to `/foo/123`.
+
+~~~ http-message
+HTTP/1.1 307 Temporary Redirect
+Location: /foo/123
+RateLimit: "default";a=0;w=10
+
+~~~
 
 ## Intermediaries {#intermediaries}
 
